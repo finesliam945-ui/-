@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl"><head><base target="_top"><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--ac:#b0457a;--ac2:#f6e3ee;--bg:#fdf8f2;--tx:#2b2230;--mu:#7a6f80;--bd:#eadfd3;--ok:#2e8b57;--no:#c0392b}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:Heebo,Arial,sans-serif}
+header{text-align:center;padding:34px 16px;background:linear-gradient(135deg,#f6e3ee,#fde9c9);border-radius:0 0 40px 40px}
+h1{margin:0;font-size:2rem;font-weight:800;color:var(--ac)}h2{font-size:1.2rem;margin:0 0 10px}
+main{max-width:920px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--bd);border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 2px 10px #0000000a}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:14px}
+.prod{text-align:center}.em{font-size:3rem}.price{color:var(--ac);font-weight:800;font-size:1.1rem}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:9px 16px;background:var(--ac);color:#fff;font-weight:700}
+button.g{background:var(--ac2);color:var(--tx)}button.ok{background:var(--ok)}button.no{background:var(--no)}button:disabled{opacity:.5}
+input,select,textarea{font:inherit;width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;margin:3px 0 8px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+.promo{background:var(--ac);color:#fff;text-align:center;padding:11px;border-radius:14px;margin-bottom:12px;font-weight:700}
+.mu{color:var(--mu);font-size:.9rem}.stat{font-size:1.8rem;font-weight:800;color:var(--ac)}
+.badge{padding:2px 10px;border-radius:99px;font-size:.8rem;color:#fff}.new{background:#d68910}.approved{background:var(--ok)}.rejected{background:var(--no)}
+.tabs{display:flex;gap:6px;margin-bottom:12px}.tabs button{flex:1}
+#toast{position:fixed;top:10px;left:10px;right:10px;background:var(--ok);color:#fff;padding:12px;border-radius:12px;text-align:center;font-weight:700;display:none;z-index:9}
+footer{text-align:center;padding:20px}footer a{color:var(--mu);font-size:.8rem;cursor:pointer}
+</style></head><body>
+<div id="toast"></div>
+<header><h1>✨ חרוזי המזל של אוריה ✨</h1><div class="mu">צמידים, שרשראות וחרוזים בעבודת יד</div></header>
+<main id="app"></main>
+<footer><a id="adm">כניסת בעלים</a></footer>
+<script>
+const $=s=>document.querySelector(s),app=$('#app');
+const el=(t,a,...k)=>{const e=document.createElement(t);for(const x in a||{}){if(x==='on')for(const v in a.on)e.addEventListener(v,a.on[v]);else if(x==='class')e.className=a[x];else e[x]=a[x]}
+ k.flat().forEach(c=>c!=null&&e.append(c.nodeType?c:document.createTextNode(c)));return e};
+const run=(fn,...a)=>new Promise((ok,no)=>google.script.run.withSuccessHandler(ok).withFailureHandler(e=>no(e)) [fn](...a));
+const money=n=>'₪'+Math.round(n*100)/100;
+const st={shop:null,cart:{},done:false,pw:null,adm:null,tab:'orders',known:null};
+
+async function load(){try{st.shop=await run('getShop')}catch(e){app.textContent='שגיאה בטעינה';return}render()}
+function render(){app.replaceChildren();if(st.pw&&st.adm)return admin();shop()}
+
+function shop(){
+ const S=st.shop;if(!S)return;
+ S.promos.forEach(p=>app.append(el('div',{class:'promo'},'🎉 '+p.text+(p.percent>0?' ('+p.percent+'% הנחה)':''))));
+ if(st.done)return app.append(el('div',{class:'card'},el('h2',{},'תודה! ההזמנה התקבלה 💖'),'אוריה תאשר אותה ותחזור אליך בקרוב. ',el('button',{on:{click:()=>{st.done=false;render()}}},'הזמנה נוספת')));
+ const g=el('div',{class:'grid'});
+ S.products.forEach(p=>g.append(el('div',{class:'card prod'},el('div',{class:'em'},p.emoji||'📿'),el('b',{},p.name),el('div',{class:'mu'},p.desc||''),el('div',{class:'price'},money(p.price)),
+  el('button',{on:{click:()=>{st.cart[p.id]=(st.cart[p.id]||0)+1;render()}}},'הוסף לסל'))));
+ app.append(el('h2',{},'המוצרים'),S.products.length?g:el('div',{class:'card mu'},'בקרוב מוצרים חדשים!'));
+ const items=S.products.filter(p=>st.cart[p.id]);if(!items.length)return;
+ const sub=items.reduce((s,p)=>s+p.price*st.cart[p.id],0),d=Math.max(0,...S.promos.map(p=>+p.percent||0)),total=sub*(100-d)/100;
+ const f={first:el('input'),last:el('input'),phone:el('input',{type:'tel'}),address:el('input'),notes:el('textarea',{rows:2}),
+  pay:el('select',{},...S.pays.split(',').map(x=>x.trim()).filter(Boolean).map(x=>el('option',{},x)))};
+ const btn=el('button',{},'שליחת הזמנה');
+ btn.onclick=async()=>{if(!f.first.value||!f.last.value||!f.phone.value)return alert('נא למלא שם, שם משפחה וטלפון');
+  btn.disabled=true;try{await run('submitOrder',{first:f.first.value,last:f.last.value,phone:f.phone.value,address:f.address.value,pay:f.pay.value,notes:f.notes.value,items:items.map(p=>({id:p.id,qty:st.cart[p.id]}))});
+   st.cart={};st.done=true;render()}catch(e){btn.disabled=false;alert(e.message||'שגיאה, נסו שוב')}};
+ const L=(l,i)=>el('label',{},l,i);
+ app.append(el('div',{class:'card'},el('h2',{},'🛒 הסל שלך'),...items.map(p=>el('div',{class:'row'},p.name+' ×'+st.cart[p.id],el('span',{class:'price'},money(p.price*st.cart[p.id])),el('button',{class:'g',on:{click:()=>{delete st.cart[p.id];render()}}},'הסר'))),
+  d?el('div',{class:'mu'},'הנחה: '+d+'%'):'',el('h2',{},'סה״כ: '+money(total)),
+  L('שם פרטי',f.first),L('שם משפחה',f.last),L('טלפון',f.phone),L('כתובת למשלוח',f.address),L('אופן תשלום',f.pay),L('הערות',f.notes),btn));
+}
+
+$('#adm').onclick=async()=>{const pw=prompt('סיסמת בעלים');if(!pw)return;try{st.adm=await run('adminData',pw);st.pw=pw;st.known=new Set(st.adm.orders.map(o=>o.id));render();setInterval(poll,30000)}catch(e){alert('סיסמה שגויה')}};
+async function poll(){try{const d=await run('adminData',st.pw);const n=d.orders.filter(o=>!st.known.has(o.id));n.forEach(o=>st.known.add(o.id));st.adm=d;
+ if(n.length){const t=$('#toast');t.textContent='🛍️ הזמנה חדשה מ'+n[0].first+' '+n[0].last;t.style.display='block';setTimeout(()=>t.style.display='none',8000);
+  try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.start();o.stop(c.currentTime+.4)}catch(e){}}
+ render()}catch(e){}}
+async function refresh(){st.adm=await run('adminData',st.pw);render()}
+const P=(n,o)=>run('adminPut',st.pw,n,o).then(refresh),D=(n,id)=>run('adminDel',st.pw,n,id).then(refresh);
+
+function admin(){
+ const A=st.adm,newC=A.orders.filter(o=>o.status==='new').length;
+ app.append(el('div',{class:'tabs'},...[['orders','הזמנות'+(newC?' ('+newC+')':'')],['manage','מוצרים והנחות'],['out','יציאה']].map(([k,l])=>el('button',{class:st.tab===k?'':'g',on:{click:()=>{if(k==='out'){st.pw=null;st.adm=null}else st.tab=k;render()}}},l))));
+ if(st.tab==='manage')return manage();
+ const now=new Date(),ms=new Date(now.getFullYear(),now.getMonth(),1).getTime();
+ const mo=A.orders.filter(o=>o.status==='approved'&&o.time>=ms);
+ app.append(el('div',{class:'card'},el('h2',{},'מכירות החודש (מאושרות)'),el('div',{class:'stat'},money(mo.reduce((s,o)=>s+o.total,0))),el('div',{class:'mu'},mo.length+' הזמנות • ממתינות: '+newC)));
+ [...A.orders].reverse().forEach(o=>app.append(el('div',{class:'card'},el('div',{class:'row'},el('b',{},o.first+' '+o.last),el('span',{class:'badge '+o.status},{new:'חדשה',approved:'אושרה',rejected:'נדחתה'}[o.status])),
+  el('div',{class:'mu'},new Date(o.time).toLocaleString('he-IL')+' • '+o.phone+(o.address?' • '+o.address:'')),el('div',{},o.items),
+  el('div',{},'תשלום: '+o.pay+(o.discount?' • הנחה '+o.discount+'%':'')+' • ',el('b',{},money(o.total))),o.notes?el('div',{class:'mu'},'הערות: '+o.notes):'',
+  el('div',{class:'row'},el('button',{class:'ok',on:{click:()=>P('Orders',{...o,status:'approved'})}},'אשר'),el('button',{class:'no',on:{click:()=>P('Orders',{...o,status:'rejected'})}},'דחה'),
+   el('button',{class:'g',on:{click:()=>confirm('למחוק?')&&D('Orders',o.id)}},'מחק')))));
+}
+function manage(){
+ const A=st.adm,n={name:el('input',{placeholder:'שם מוצר'}),price:el('input',{type:'number',placeholder:'מחיר'}),emoji:el('input',{placeholder:'אימוג׳י 📿'}),desc:el('input',{placeholder:'תיאור קצר'})};
+ app.append(el('div',{class:'card'},el('h2',{},'הוספת מוצר'),n.name,n.price,n.emoji,n.desc,el('button',{on:{click:()=>n.name.value&&n.price.value&&P('Products',{id:Date.now().toString(36),name:n.name.value,price:+n.price.value,emoji:n.emoji.value,desc:n.desc.value,stock:true})}},'הוסף')));
+ A.products.forEach(p=>app.append(el('div',{class:'card row'},(p.emoji||'📿')+' '+p.name+' – '+money(p.price),
+  el('button',{class:'g',on:{click:()=>{const v=prompt('מחיר חדש',p.price);if(v)P('Products',{...p,price:+v})}}},'מחיר'),
+  el('button',{class:'g',on:{click:()=>P('Products',{...p,stock:p.stock===false})}},p.stock===false?'החזר למלאי':'אזל'),
+  el('button',{class:'no',on:{click:()=>confirm('למחוק?')&&D('Products',p.id)}},'מחק'))));
+ const t=el('input',{placeholder:'טקסט הפרסומת, למשל: מבצע חנוכה!'}),pc=el('input',{type:'number',placeholder:'אחוז הנחה (0 = בלי)'});
+ app.append(el('div',{class:'card'},el('h2',{},'פרסומות והנחות'),t,pc,el('button',{on:{click:()=>t.value&&P('Promos',{id:Date.now().toString(36),text:t.value,percent:+pc.value||0,active:true})}},'הוסף')));
+ A.promos.forEach(p=>app.append(el('div',{class:'card row'},p.text+(p.percent?' ('+p.percent+'%)':''),
+  el('button',{class:'g',on:{click:()=>P('Promos',{...p,active:!p.active})}},p.active?'כבה':'הדלק'),el('button',{class:'no',on:{click:()=>D('Promos',p.id)}},'מחק'))));
+ const py=el('input',{value:A.pays});
+ app.append(el('div',{class:'card'},el('h2',{},'אפשרויות תשלום (מופרדות בפסיק)'),py,el('button',{on:{click:()=>P('Settings',{key:'pays',value:py.value})}},'שמור')));
+}
+load();
+</script></body></html>
